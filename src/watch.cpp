@@ -78,9 +78,14 @@ static void watch_loop(){
 
 /* V8 calls this before its heap is full, which would otherwise abort the
  * process. The script is stopped, and the limit is raised so that V8 can
- * finish; it returns to the original limit after the next collections. The
+ * finish; it returns to the original limit when the script has stopped. The
  * increase is at most 256MB, to stay within the 4GB of pointer compression. */
-static size_t near_heap_limit(void*, size_t current_limit, size_t){
+static size_t initial_heap_limit = 0;
+static bool heap_limit_raised = false;
+
+static size_t near_heap_limit(void*, size_t current_limit, size_t initial_limit){
+  initial_heap_limit = initial_limit;
+  heap_limit_raised = true;
   set_stop_reason(STOP_MEMORY);
   isolate->TerminateExecution();
   const size_t max_increase = static_cast<size_t>(256) * 1024 * 1024;
@@ -89,7 +94,6 @@ static size_t near_heap_limit(void*, size_t current_limit, size_t){
 
 void watch_install(v8::Isolate* iso){
   iso->AddNearHeapLimitCallback(near_heap_limit, nullptr);
-  iso->AutomaticallyRestoreInitialHeapLimit(0.5);
 }
 
 watch_scope::watch_scope(double timeout) : outermost(watch_depth == 0) {
@@ -126,6 +130,11 @@ watch_scope::~watch_scope(){
   watch_cv.notify_one();
   if(stop_reason != STOP_NONE)
     isolate->CancelTerminateExecution();
+  if(heap_limit_raised && initial_heap_limit > 0){
+    heap_limit_raised = false;
+    isolate->RemoveNearHeapLimitCallback(near_heap_limit, initial_heap_limit);
+    isolate->AddNearHeapLimitCallback(near_heap_limit, nullptr);
+  }
 }
 
 bool watch_scope::is_outermost() const {
