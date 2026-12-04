@@ -33,4 +33,4 @@ Suggests:
 Roxygen: list(load = "installed", markdown = TRUE)
 Language: en-US
 Encoding: UTF-8
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2
